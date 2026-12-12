@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "jsx": "preserve",
+    "baseUrl": ".",
+    "paths": {
+      "@prismvue/ui": ["packages/ui/src"],
+      "@prismvue/shared": ["packages/shared/src"],
+      "@prismvue/vfs": ["packages/vfs/src"],
+      "@prismvue/editor-core": ["packages/editor-core/src"],
+      "@prismvue/vite-worker": ["packages/vite-worker/src"],
+      "@prismvue/vitest-worker": ["packages/vitest-worker/src"],
+      "@prismvue/collab": ["packages/collab/src"],
+      "@prismvue/embed-sdk": ["packages/embed-sdk/src"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "**/dist/**"]
+}

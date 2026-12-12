@@ -1,0 +1,20 @@
+{
+  "name": "@prismvue/partykit-server",
+  "version": "0.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "partykit dev",
+    "start": "partykit start"
+  },
+  "dependencies": {
+    "partysocket": "^1.0.0",
+    "partykit": "^0.0.80",
+    "yjs": "^13.6.0",
+    "y-websocket": "^2.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0"
+  }
+}

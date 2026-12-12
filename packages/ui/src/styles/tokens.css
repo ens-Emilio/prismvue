@@ -1,0 +1,191 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Optical Lab (Light Mode) */
+  --bg-canvas: #F4F6F9;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F8FAFC;
+  --bg-hover: #EFF3F8;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --border-focus: #059669;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  /* SFC Optical Chromatic Signature */
+  --accent-primary: #059669;
+  --accent-primary-hover: #047857;
+  --accent-primary-soft: rgba(5, 150, 105, 0.1);
+  --sfc-template: #059669;
+  --sfc-script: #0284C7;
+  --sfc-style: #D97706;
+  --sfc-test: #7C3AED;
+  --status-error: #DC2626;
+  --status-warn: #D97706;
+  --status-success: #059669;
+
+  /* Liquid Glass Floating Surfaces */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-strong: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.75);
+  --glass-outline: rgba(15, 23, 42, 0.08);
+  --glass-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Embed SDK Token Overrides */
+  --pv-bg: var(--bg-canvas);
+  --pv-accent: var(--accent-primary);
+  --pv-radius: 10px;
+
+  color-scheme: light;
+}
+
+.dark {
+  /* Obsidian (Dark Mode) */
+  --bg-canvas: #090C10;
+  --bg-surface: #0F141B;
+  --bg-elevated: #161D27;
+  --bg-hover: #1C2430;
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-focus: #10B981;
+
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+
+  /* SFC Optical Chromatic Signature */
+  --accent-primary: #10B981;
+  --accent-primary-hover: #34D399;
+  --accent-primary-soft: rgba(16, 185, 129, 0.14);
+  --sfc-template: #10B981;
+  --sfc-script: #38BDF8;
+  --sfc-style: #F59E0B;
+  --sfc-test: #A78BFA;
+  --status-error: #F87171;
+  --status-warn: #FBBF24;
+  --status-success: #10B981;
+
+  /* Liquid Glass Floating Surfaces */
+  --glass-bg: rgba(15, 20, 27, 0.72);
+  --glass-bg-strong: rgba(22, 29, 39, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-outline: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04";
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Liquid Glass Floating Panels (strictly for overlays, sticky header, modals, command palette) */
+.liquid-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  border: 1px solid var(--glass-outline);
+  box-shadow: var(--glass-shadow), var(--glass-specular);
+}
+
+.liquid-glass-strong {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--glass-outline);
+  box-shadow: var(--glass-shadow), var(--glass-specular);
+}
+
+/* Optical Refraction Hairline Strip — subtle prism light dispersion on top edges */
+.prism-refraction-line {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(16, 185, 129, 0.45) 28%,
+    rgba(56, 189, 248, 0.45) 54%,
+    rgba(245, 158, 11, 0.38) 76%,
+    transparent 100%
+  );
+}
+
+/* Optical background atmosphere — restrained, architectural, zero neon slop */
+.optical-canvas-bg {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(900px 420px at 78% -10%, rgba(16, 185, 129, 0.065), transparent 65%),
+    radial-gradient(680px 360px at 18% 4%, rgba(56, 189, 248, 0.05), transparent 60%);
+}
+
+.dark .optical-canvas-bg {
+  background-image:
+    radial-gradient(900px 440px at 78% -10%, rgba(16, 185, 129, 0.09), transparent 65%),
+    radial-gradient(680px 380px at 18% 4%, rgba(56, 189, 248, 0.065), transparent 60%);
+}
+
+/* Tabular numbers helper */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Code ligatures toggle */
+.no-ligatures {
+  font-variant-ligatures: none;
+}
+
+/* Subtle engineering scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

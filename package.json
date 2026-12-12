@@ -1,0 +1,25 @@
+{
+  "name": "prismvue",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "PrismVue Open Source Core — Browser-based Vue 3 IDE, Vite + Rolldown worker, Vitest Browser Mode & Embed SDK",
+  "scripts": {
+    "dev": "pnpm --filter=playground dev",
+    "build": "pnpm --filter=playground build",
+    "build:all": "pnpm -r build",
+    "lint": "eslint . --ext .ts,.vue",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "pnpm@9.0.0"
+}
