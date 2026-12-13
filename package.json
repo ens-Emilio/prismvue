@@ -1,6 +1,6 @@
 {
   "name": "prismvue",
-  "version": "0.0.0",
+  "version": "0.1.1",
   "private": true,
   "license": "MIT",
   "description": "PrismVue Open Source Core — Browser-based Vue 3 IDE, Vite + Rolldown worker, Vitest Browser Mode & Embed SDK",

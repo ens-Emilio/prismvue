@@ -1,31 +1,44 @@
-# PrismVue - Vue Browser IDE
+# PrismVue — Open Core Browser IDE for Vue 3
 
-A StackBlitz/CodeSandbox-style browser IDE focused exclusively on the Vue ecosystem. Create, edit, test, and share Vue projects instantly in the browser with real HMR, Vitest integration, and bundle analysis.
+A browser-native Vue 3 IDE powered by WebAssembly, Vite, Rolldown, Vitest Browser Mode, and Yjs CRDT real-time collaboration. Create, edit, compile, test, inspect, and embed Vue 3 projects directly in the browser with zero local setup.
 
-## Architecture
+> **Version:** `0.1.1` · **Architecture:** Open Core (`apps/playground` + `packages/*`)  
+> Commercial SaaS features (cloud persistence, Stripe billing, org RBAC/SSO, and watermark-free embed domain authorization) live in `ens-Emilio/prismvue-cloud`.
 
-```
+---
+
+## Monorepo Structure
+
+```text
 prismvue/
 ├── apps/
-│   ├── platform/          # Nuxt 3 - Landing, templates, auth, billing, SEO
-│   └── playground/        # Vue 3 SPA - The IDE (/play/:id, /embed/:id)
+│   └── playground/        # Vue 3 SPA — Browser IDE (/play/:id, /embed/:id)
 ├── packages/
-│   ├── shared/            # Shared types, Zod schemas, utilities
-│   ├── vfs/               # Virtual File System (IndexedDB + Dexie)
-│   ├── editor-core/       # CodeMirror 6 editor + Vue composable
-│   ├── vite-worker/       # In-browser Vite + Rolldown compilation
-│   ├── vitest-worker/     # Vitest Browser Mode runner
-│   ├── collab/            # Yjs CRDT real-time collaboration
-│   └── embed-sdk/         # npm package for embedding playgrounds
+│   ├── shared/            # Shared types, Zod schemas, diagnostics & settings
+│   ├── ui/                # Design system primitives, themes, icons & i18n
+│   ├── vfs/               # Virtual File System (IndexedDB, FS Access API, snapshots)
+│   ├── editor-core/       # CodeMirror 6 + Volar/TS worker completions & navigation
+│   ├── vite-worker/       # In-browser Vite + Rolldown WASM bundler, HMR & preprocessors
+│   ├── vitest-worker/     # Vitest Browser Mode runner, coverage, ESLint & console
+│   ├── collab/            # Yjs CRDT real-time collaboration, presence & review
+│   ├── partykit-server/   # Real-time WebSocket relay & room security
+│   └── embed-sdk/         # Zero-dependency SDK for embedding PrismVue playgrounds
+├── e2e/                   # End-to-end tests
+├── ARCHITECTURE.md        # System architecture overview
+└── CONTRIBUTING.md        # Contribution guidelines
 ```
+
+---
 
 ## Tech Stack
 
-- **Platform**: Nuxt 3 (SSR/SSG), Prisma + PostgreSQL, Auth.js
-- **Playground**: Vue 3, Pinia, Vue Router, CodeMirror 6, Vite, Rolldown (WASM)
-- **Real-time**: Yjs + y-websocket (PartyKit)
-- **Testing**: Vitest Browser Mode
-- **Storage**: IndexedDB (Dexie), File System Access API, Cloudflare R2/S3
+- **Playground IDE**: Vue 3, Pinia, Vue Router, CodeMirror 6, Volar / TypeScript Language Service
+- **Bundler & HMR**: Vite Worker, Rolldown WASM, Tailwind CSS / UnoCSS / SCSS / PostCSS
+- **Testing & Quality**: Vitest Browser Mode, `@vue/test-utils`, ESLint (`eslint-plugin-vue`), `vue-tsc`
+- **Collaboration**: Yjs CRDT + PartyKit WebSocket Server
+- **Storage**: IndexedDB (Dexie), File System Access API, `.zip` / GitHub / Gist import & export
+
+---
 
 ## Getting Started
 
@@ -33,92 +46,43 @@ prismvue/
 # Install dependencies
 pnpm install
 
-# Set up database
-cp apps/platform/.env.example apps/platform/.env
-# Edit DATABASE_URL, AUTH_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET
+# Start the Playground IDE
+pnpm dev
 
-# Push database schema
-pnpm db:push
+# Run unit & integration tests
+pnpm test
 
-# Start development servers
-pnpm dev          # Platform (Nuxt) on :3000
-pnpm dev:playground  # Playground (Vite) on :5173
+# Build all packages and the Playground app
+pnpm build
 ```
 
-## Project Structure
+---
 
-### Phase 1: Core Engine & MVP (Weeks 1-4)
-- [x] Monorepo setup with pnpm
-- [x] Platform (Nuxt) + Playground (Vue SPA) structure
-- [x] Shared types and Zod schemas
-- [x] Virtual File System with IndexedDB persistence
-- [x] CodeMirror 6 editor with Vue language support
-- [x] Vite worker for in-browser SFC compilation
-- [x] Pinia stores for file system, editor, runtime, collaboration
-- [x] Playground UI with file tree, editor, panels (terminal, problems, tests, build)
-- [x] Basic project load/save/share flow
-- [x] Service Worker for preview iframe
-- [x] HMR implementation (worker-based)
-- [x] Project templates gallery
+## Key Capabilities (v0.1.1)
 
-### Phase 2: IDE Power & Advanced Tools (Weeks 5-8)
-- [ ] Rolldown WASM integration for production builds
-- [ ] Vitest Browser Mode in isolated iframe
-- [ ] File System Access API (local folder sync)
-- [ ] Complete Pinia state (multi-tabs, terminal, diagnostics)
-- [ ] Dependency installation UI
+- **Editor Core**: Full TypeScript/Volar worker support, Vue directive & prop autocomplete, Go to Definition, Rename Symbol, Prettier formatting, multi-cursor, split editor, diff viewer, Emmet, and Vim/Emacs keymaps.
+- **VFS & Local Sync**: Bidirectional File System Access API sync, IndexedDB snapshots (Time Machine), GitHub/Gist/`.zip` import & export, Quick Open (`Ctrl/Cmd+P`), and binary asset preview.
+- **In-Browser Bundler**: Rolldown WASM production builds, interactive bundle treemap, Tailwind/UnoCSS/SCSS support, npm dependency manager, Vue version picker, and granular HMR.
+- **Preview & DevTools**: Responsive viewport presets, Pop-out window, live Vue component/Pinia/Router inspector, element picker, network/storage inspector, and screenshot/WebM capture.
+- **Testing & Terminal**: Vitest Browser Mode with inline gutter runners, code coverage, ESLint worker, structured Console REPL, virtual shell (`pnpm add/test/build`), and Command Palette.
+- **Collaboration & Embed SDK**: Yjs CRDT multi-user editing, cursors, presence, review comments, and `@prismvue/embed-sdk` for interactive documentation and LMS platforms.
 
-### Phase 3: Content, SEO & Collaboration (Weeks 9-12)
-- [ ] Nuxt templates portal with SSR + dynamic OG images
-- [ ] VitePress integration for interactive tutorials
-- [ ] Yjs CRDT real-time collaboration with cursors
-- [ ] PartyKit/WebSocket server deployment
-
-### Phase 4: Monetization & Scale (Weeks 13-16)
-- [ ] Stripe integration (Pro/Team plans)
-- [ ] Private projects + team organizations
-- [ ] Embed SDK (`@prismvue/embed-sdk`) for LMS/docs
-- [ ] Optimized `/embed/:id` bundle
-
-## Key Features
-
-| Feature | Description |
-|---------|-------------|
-| **Instant Startup** | Zero-config, runs in browser |
-| **Real HMR** | Vite-powered, preserves component state |
-| **Vitest Integration** | Browser mode, real DOM, component testing |
-| **Bundle Analyzer** | Rolldown production builds with tree-shaking |
-| **Real-time Collab** | Yjs CRDT, cursors, selections, presence |
-| **File System Access** | Sync with local folders, offline-first |
-| **Embed SDK** | iframe embed with postMessage API |
+---
 
 ## Embedding
 
 ```html
-<iframe 
+<iframe
   src="https://prismvue.dev/embed/PROJECT_ID?theme=dark&view=split&autorun=tests"
-  width="100%" 
-  height="600px"
-  sandbox="allow-scripts allow-same-origin allow-forms allow-modals">
-</iframe>
+  width="100%"
+  height="500"
+  frameborder="0"
+  allow="clipboard-write"
+></iframe>
 ```
 
-```javascript
-// With SDK for LMS integration
-import { mountEmbed } from '@prismvue/embed-sdk';
+See [packages/embed-sdk/README.md](./packages/embed-sdk/README.md) for the JavaScript/Vue/React SDK API.
 
-const sdk = await mountEmbed('PROJECT_ID', container, { theme: 'dark' });
+## License
 
-sdk.on('onTestComplete', (result) => {
-  if (result.passed === result.total) {
-    unlockNextLesson();
-  }
-});
-```
-
-## Licensing (Open Core)
-
-PrismVue uses an **Open Core** model:
-
-- **Open Source Core ([LICENSE](./LICENSE) — MIT):** `apps/playground` and all core packages (`packages/ui`, `packages/shared`, `packages/vfs`, `packages/editor-core`, `packages/vite-worker`, `packages/vitest-worker`, `packages/collab`, `packages/embed-sdk`, `packages/partykit-server`).
-- **Commercial / Managed Cloud ([LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md)):** Private cloud workspaces, organization starter templates, watermark-free `@prismvue/embed-sdk` domain authorization, GitHub bidirectional sync, SSO/RBAC, and dedicated PartyKit clusters (`apps/platform`, `apps/backend`).
+MIT — see [LICENSE](./LICENSE) if present or repository license metadata.

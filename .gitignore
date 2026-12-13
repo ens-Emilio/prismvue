@@ -27,9 +27,16 @@ Thumbs.db
 npm-debug.log*
 pnpm-debug.log*
 
+# Plans & Roadmaps (local only)
+*ROADMAP*.md
+*roadmap*.md
+plans/
+
 # Testing
 coverage/
 .nyc_output/
+test-results/
+playwright-report/
 
 # Database & PocketBase runtime data
 *.db

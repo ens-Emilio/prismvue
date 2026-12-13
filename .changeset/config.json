@@ -1,0 +1,25 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@3.0.0/schema.json",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [],
+  "linked": [
+    [
+      "@prismvue/ui",
+      "@prismvue/shared",
+      "@prismvue/embed-sdk"
+    ]
+  ],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "patch",
+  "ignore": [
+    "playground",
+    "@prismvue/vfs",
+    "@prismvue/editor-core",
+    "@prismvue/vite-worker",
+    "@prismvue/vitest-worker",
+    "@prismvue/collab",
+    "@prismvue/partykit-server"
+  ]
+}
