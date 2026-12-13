@@ -28,6 +28,8 @@ import { PrismMark, SemanticFileIcon, useTheme } from '@prismvue/ui';
 import { useFileSystemStore } from '@/stores/fileSystem';
 import { useRuntimeStore } from '@/stores/runtime';
 import { useCollabStore } from '@/stores/collab';
+import { useWorkbenchStore } from '@/stores/workbench';
+import { useEditorStore } from '@/stores/editor';
 import { useFileSystemAccess } from '@/composables/useFileSystemAccess';
 import EditorView from '@/components/EditorView.vue';
 import IdeSidebar, { type SidebarTab } from '@/components/ide/IdeSidebar.vue';
@@ -35,6 +37,7 @@ import IdeInspectorDrawer, { type InspectorTab } from '@/components/ide/IdeInspe
 import LayoutCustomizerPopover from '@/components/ide/LayoutCustomizerPopover.vue';
 import ShareModal from '@/components/ide/ShareModal.vue';
 import CommandPalette from '@/components/ide/CommandPalette.vue';
+import WorkbenchModals from '@/components/ide/WorkbenchModals.vue';
 import {
   createDefaultWorkbenchLayout,
   type WorkbenchLayoutState,
@@ -44,6 +47,8 @@ const route = useRoute();
 const fileSystem = useFileSystemStore();
 const runtime = useRuntimeStore();
 const collab = useCollabStore();
+const workbench = useWorkbenchStore();
+const editorStore = useEditorStore();
 const fsAccess = useFileSystemAccess();
 const { theme, toggleTheme } = useTheme('dark');
 
@@ -203,9 +208,23 @@ function handleRunBuild() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     showCommandPalette.value = !showCommandPalette.value;
+  } else if (mod && e.key === '/') {
+    e.preventDefault();
+    workbench.showShortcutsModal = !workbench.showShortcutsModal;
+  } else if (mod && e.key === ',') {
+    e.preventDefault();
+    workbench.showSettingsModal = !workbench.showSettingsModal;
+  } else if (e.shiftKey && e.altKey && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    if (editorStore.formatActiveFile()) {
+      workbench.toast.success('Document formatted');
+    }
+  } else if (e.key === 'Escape' && layout.value.zenMode) {
+    layout.value.zenMode = false;
   }
 }
 
@@ -272,11 +291,21 @@ onUnmounted(() => {
           v-model="vueVersion"
           aria-label="Vue Runtime Version"
           class="h-7 px-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono text-[11.5px] text-[var(--text-secondary)] focus:outline-none focus:border-[var(--border-focus)]"
+          @change="workbench.changeVueVersion(vueVersion.startsWith('3.4') ? '3.4' : vueVersion.includes('vapor') ? '3.6-vapor-alpha' : '3.5')"
         >
           <option value="3.5.13">Vue 3.5.13</option>
           <option value="3.5.0">Vue 3.5.0</option>
           <option value="3.4.38">Vue 3.4.38</option>
+          <option value="3.6.0-vapor">Vue 3.6 Vapor (alpha)</option>
         </select>
+
+        <button
+          type="button"
+          class="h-7 px-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+          @click="workbench.showTemplatesModal = true"
+        >
+          <span>Templates</span>
+        </button>
 
         <div
           class="h-7 px-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] inline-flex items-center gap-1.5 font-mono text-[11.5px] tabular"
@@ -634,7 +663,7 @@ onUnmounted(() => {
               class="h-full bg-[var(--bg-surface)] transition-all duration-200"
               :class="previewViewport !== 'responsive' ? 'border-x border-[var(--border-strong)] shadow-lg' : 'w-full'"
               :style="{ width: viewportMaxWidth }"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
+              :sandbox="workbench.sandboxAttribute"
             />
           </div>
 
@@ -673,18 +702,42 @@ onUnmounted(() => {
       <div class="flex items-center gap-3">
         <button
           type="button"
+          class="hover:text-[var(--text-primary)] transition-colors"
+          @click="workbench.showSfcInspectorModal = true"
+        >
+          SFC Output
+        </button>
+        <button
+          type="button"
+          class="hover:text-[var(--text-primary)] transition-colors"
+          @click="workbench.showSettingsModal = true"
+        >
+          Settings
+        </button>
+        <button
+          type="button"
+          class="hover:text-[var(--text-primary)] transition-colors"
+          @click="workbench.showShortcutsModal = true"
+        >
+          Shortcuts (⌘/)
+        </button>
+        <button
+          type="button"
           class="inline-flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors"
           @click="ligatures = !ligatures"
         >
           <Type class="w-3 h-3" />
           <span>Ligatures: {{ ligatures ? 'On' : 'Off' }}</span>
         </button>
+        <span>Ln {{ editorStore.cursorLine }}, Col {{ editorStore.cursorColumn }}</span>
+        <span>Spaces: {{ editorStore.config.tabSize ?? 2 }}</span>
         <span>UTF-8</span>
         <span>Vue {{ vueVersion }}</span>
       </div>
     </footer>
 
     <!-- Floating Liquid Glass Overlays -->
+    <WorkbenchModals />
     <ShareModal
       v-if="showShareModal"
       :project-id="projectId"

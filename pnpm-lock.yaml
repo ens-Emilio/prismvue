@@ -44,6 +44,24 @@ importers:
       '@prismvue/editor-core':
         specifier: workspace:*
         version: link:../../packages/editor-core
+      '@prismvue/embed-sdk':
+        specifier: workspace:*
+        version: link:../../packages/embed-sdk
+      '@prismvue/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@prismvue/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@prismvue/vfs':
+        specifier: workspace:*
+        version: link:../../packages/vfs
+      '@prismvue/vite-worker':
+        specifier: workspace:*
+        version: link:../../packages/vite-worker
+      '@prismvue/vitest-worker':
+        specifier: workspace:*
+        version: link:../../packages/vitest-worker
       '@vue/compiler-sfc':
         specifier: ^3.4.0
         version: 3.5.47

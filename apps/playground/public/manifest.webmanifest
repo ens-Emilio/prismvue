@@ -1,0 +1,19 @@
+{
+  "name": "PrismVue — Vue Browser IDE",
+  "short_name": "PrismVue",
+  "description": "Zero-config Vue 3 browser IDE with real HMR, Vitest Browser Mode, Rolldown builds, and real-time collaboration.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1117",
+  "theme_color": "#42b883",
+  "categories": ["developer", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

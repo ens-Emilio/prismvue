@@ -1,6 +1,6 @@
 {
   "name": "@prismvue/playground",
-  "version": "0.0.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,12 @@
     "@codemirror/state": "^6.4.0",
     "@codemirror/view": "^6.28.0",
     "@prismvue/editor-core": "workspace:*",
+    "@prismvue/embed-sdk": "workspace:*",
+    "@prismvue/shared": "workspace:*",
+    "@prismvue/ui": "workspace:*",
+    "@prismvue/vfs": "workspace:*",
+    "@prismvue/vite-worker": "workspace:*",
+    "@prismvue/vitest-worker": "workspace:*",
     "@vue/compiler-sfc": "^3.4.0",
     "@vueuse/core": "^10.11.0",
     "dexie": "^4.0.0",

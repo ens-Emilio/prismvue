@@ -15,6 +15,7 @@ export default defineConfig({
       '@prismvue/vite-worker': path.resolve(__dirname, '../../packages/vite-worker/src'),
       '@prismvue/vitest-worker': path.resolve(__dirname, '../../packages/vitest-worker/src'),
       '@prismvue/collab': path.resolve(__dirname, '../../packages/collab/src'),
+      '@prismvue/embed-sdk': path.resolve(__dirname, '../../packages/embed-sdk/src'),
     },
   },
   server: {

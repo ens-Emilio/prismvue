@@ -3,6 +3,13 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { RotateCcw, Terminal, ExternalLink } from 'lucide-vue-next';
 import { SemanticFileIcon } from '@prismvue/ui';
+import {
+  parseEmbedUrlParams,
+  extractStatelessProjectFromUrl,
+  filterVisibleFiles,
+  buildOpenInPrismVueUrl,
+  applyEmbedTokensToElement,
+} from '@prismvue/embed-sdk';
 import { useFileSystemStore } from '@/stores/fileSystem';
 import { useRuntimeStore } from '@/stores/runtime';
 import EditorView from '@/components/EditorView.vue';
@@ -35,8 +42,28 @@ function handleReset() {
   previewKey.value += 1;
 }
 
+const embedParams = computed(() =>
+  typeof window !== 'undefined' ? parseEmbedUrlParams(window.location.search) : {}
+);
+
+const visibleTabs = computed(() => {
+  const hidden = embedParams.value.hideFiles ?? [];
+  if (hidden.length === 0) return fileSystem.sortedOpenTabs;
+  const map: Record<string, string> = {};
+  for (const tab of fileSystem.sortedOpenTabs) map[tab.path] = '';
+  const visible = new Set(Object.keys(filterVisibleFiles(map, hidden)));
+  return fileSystem.sortedOpenTabs.filter((t) => visible.has(t.path));
+});
+
 function openInPlayground() {
-  window.open(`/play/${projectId.value}`, '_blank', 'noopener,noreferrer');
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const url = buildOpenInPrismVueUrl({
+    projectId: projectId.value,
+    baseUrl: origin,
+    file: activeFilePath.value,
+    theme: embedParams.value.theme,
+  });
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 function applyTheme(mode: string) {
@@ -73,9 +100,31 @@ function handleParentMessage(event: MessageEvent) {
 
 onMounted(async () => {
   window.addEventListener('message', handleParentMessage);
-  const themeParam = (route.query.theme as string) || 'auto';
-  applyTheme(themeParam);
-  await fileSystem.loadProject(projectId.value);
+  const params = embedParams.value;
+  applyTheme(params.theme || (route.query.theme as string) || 'auto');
+  if (params.tokens) {
+    applyEmbedTokensToElement(document.documentElement, params.tokens);
+  }
+  const stateless =
+    typeof window !== 'undefined' ? extractStatelessProjectFromUrl(window.location.href) : null;
+  if (stateless && Object.keys(stateless.files).length > 0) {
+    const now = Date.now();
+    const map = new Map();
+    for (const [p, content] of Object.entries(stateless.files)) {
+      map.set(p, { path: p, content, isDirectory: false, size: content.length, modifiedAt: now, createdAt: now });
+    }
+    fileSystem.files = map;
+    const first = params.file || Object.keys(stateless.files)[0];
+    if (first) {
+      fileSystem.openTabs = [first];
+      fileSystem.activeTab = first;
+    }
+  } else {
+    await fileSystem.loadProject(projectId.value);
+    if (params.file && fileSystem.files.has(params.file)) {
+      fileSystem.setActiveFile(params.file);
+    }
+  }
   window.parent?.postMessage({ type: 'embed:ready', project: fileSystem.currentProject }, '*');
 });
 
@@ -92,7 +141,7 @@ onUnmounted(() => {
     <!-- Minimal File Tabs Bar -->
     <div class="h-[34px] shrink-0 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center gap-1 overflow-x-auto">
       <button
-        v-for="tab in fileSystem.sortedOpenTabs"
+        v-for="tab in visibleTabs"
         :key="tab.path"
         type="button"
         class="h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 font-mono text-[12px] transition-colors whitespace-nowrap shrink-0"

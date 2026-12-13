@@ -10,9 +10,19 @@ import {
   XCircle,
   Eye,
   X,
+  Cpu,
+  History,
+  Download,
+  TerminalSquare,
+  Camera,
+  RotateCcw,
 } from 'lucide-vue-next';
+import { exportProductionDistZip } from '@prismvue/vite-worker';
+import TerminalPanel from '@/components/TerminalPanel.vue';
+import { VueDevToolsPanel } from '@/features/preview';
+import { useWorkbenchStore } from '@/stores/workbench';
 
-export type InspectorTab = 'console' | 'vitest' | 'bundle';
+export type InspectorTab = 'console' | 'terminal' | 'vitest' | 'bundle' | 'devtools' | 'snapshots';
 
 const props = defineProps<{
   activeTab: InspectorTab;
@@ -31,7 +41,13 @@ const emit = defineEmits<{
   (e: 'close'): void;
 }>();
 
+const workbench = useWorkbenchStore();
 const watchMode = ref(true);
+
+const snapshots = computed(() => {
+  void workbench.snapshotVersion;
+  return workbench.snapshotManager.listSnapshots();
+});
 
 const demoChunks = computed(() => {
   if (props.buildResult?.chunks?.length) {
@@ -53,6 +69,51 @@ const demoChunks = computed(() => {
 const totalGzip = computed(() =>
   demoChunks.value.reduce((acc: number, c: any) => acc + Number(c.gzipKb), 0).toFixed(1)
 );
+
+function handleExportJUnit() {
+  const xml = workbench.exportJUnitTests();
+  if (!xml) {
+    workbench.toast.info('Run the test suite first to export JUnit XML');
+    return;
+  }
+  const blob = new Blob([xml], { type: 'application/xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'vitest-report.xml';
+  a.click();
+  URL.revokeObjectURL(url);
+  workbench.toast.success('Exported vitest-report.xml');
+}
+
+function handleExportDistZip() {
+  const build = props.buildResult ?? {
+    chunks: demoChunks.value.map((c: any) => ({
+      name: c.name,
+      type: c.name.endsWith('.css') ? 'css' : 'js',
+      size: Math.round(Number(c.rawKb) * 1024),
+      gzipSize: Math.round(Number(c.gzipKb) * 1024),
+      brotliSize: Math.round(Number(c.gzipKb) * 900),
+      code: `/* ${c.name} */`,
+      modules: [],
+    })),
+    totalSize: 86900,
+    totalGzipSize: 31100,
+    totalBrotliSize: 27000,
+    buildTime: 120,
+    warnings: [],
+    errors: [],
+  };
+  const zipResult = exportProductionDistZip(build);
+  const blob = new Blob([zipResult.bytes.buffer as ArrayBuffer], { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'dist.zip';
+  a.click();
+  URL.revokeObjectURL(url);
+  workbench.toast.success('Exported dist.zip');
+}
 </script>
 
 <template>
@@ -61,7 +122,7 @@ const totalGzip = computed(() =>
     aria-label="Technical Inspector"
   >
     <!-- Inspector Tab Bar -->
-    <div class="h-9 px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between gap-2 shrink-0">
+    <div class="h-9 px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
       <div role="tablist" class="flex items-center gap-1">
         <button
           type="button"
@@ -80,6 +141,22 @@ const totalGzip = computed(() =>
           <span v-if="logs.length > 0" class="font-mono text-[10px] text-[var(--text-muted)] tabular">
             {{ logs.length }}
           </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'terminal'"
+          class="h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors"
+          :class="
+            activeTab === 'terminal'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          "
+          @click="emit('update:activeTab', 'terminal')"
+        >
+          <TerminalSquare class="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+          <span>Shell</span>
         </button>
 
         <button
@@ -111,11 +188,43 @@ const totalGzip = computed(() =>
           @click="emit('update:activeTab', 'bundle')"
         >
           <BarChart3 class="w-3.5 h-3.5 text-[var(--sfc-style)]" />
-          <span>Bundle Analyzer</span>
+          <span>Bundle</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'devtools'"
+          class="h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors"
+          :class="
+            activeTab === 'devtools'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          "
+          @click="emit('update:activeTab', 'devtools')"
+        >
+          <Cpu class="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+          <span>Vue DevTools</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'snapshots'"
+          class="h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors"
+          :class="
+            activeTab === 'snapshots'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          "
+          @click="emit('update:activeTab', 'snapshots')"
+        >
+          <History class="w-3.5 h-3.5 text-[var(--text-muted)]" />
+          <span>Time Machine</span>
         </button>
       </div>
 
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-1.5 shrink-0">
         <button
           v-if="activeTab === 'console'"
           type="button"
@@ -143,6 +252,14 @@ const totalGzip = computed(() =>
           </button>
           <button
             type="button"
+            class="h-6 px-2 rounded-md border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1"
+            @click="handleExportJUnit"
+          >
+            <Download class="w-3 h-3" />
+            <span>JUnit</span>
+          </button>
+          <button
+            type="button"
             :disabled="isTesting"
             class="h-6 px-2.5 rounded-md bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
             @click="emit('runTests')"
@@ -152,15 +269,34 @@ const totalGzip = computed(() =>
           </button>
         </template>
 
+        <template v-if="activeTab === 'bundle'">
+          <button
+            type="button"
+            class="h-6 px-2 rounded-md border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1"
+            @click="handleExportDistZip"
+          >
+            <Download class="w-3 h-3" />
+            <span>dist.zip</span>
+          </button>
+          <button
+            type="button"
+            :disabled="isBuilding"
+            class="h-6 px-2.5 rounded-md bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+            @click="emit('runBuild')"
+          >
+            <Play class="w-3 h-3" />
+            <span>{{ isBuilding ? 'Bundling...' : 'Analyze Build' }}</span>
+          </button>
+        </template>
+
         <button
-          v-if="activeTab === 'bundle'"
+          v-if="activeTab === 'snapshots'"
           type="button"
-          :disabled="isBuilding"
-          class="h-6 px-2.5 rounded-md bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-          @click="emit('runBuild')"
+          class="h-6 px-2.5 rounded-md bg-[var(--accent-primary)] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+          @click="workbench.createProjectSnapshot()"
         >
-          <Play class="w-3 h-3" />
-          <span>{{ isBuilding ? 'Bundling...' : 'Analyze Build' }}</span>
+          <Camera class="w-3 h-3" />
+          <span>New Snapshot</span>
         </button>
 
         <button
@@ -198,6 +334,51 @@ const totalGzip = computed(() =>
         <span class="text-[10px] text-[var(--text-muted)] tabular shrink-0">
           {{ new Date(entry.timestamp).toLocaleTimeString() }}
         </span>
+      </div>
+    </div>
+
+    <!-- Virtual Shell Terminal Content (F126–F136, F150) -->
+    <div v-else-if="activeTab === 'terminal'" class="flex-1 overflow-hidden">
+      <TerminalPanel :logs="logs" @clear="emit('clearLogs')" />
+    </div>
+
+    <!-- Vue DevTools Content (F080–F087, F092–F094, F098–F099) -->
+    <div v-else-if="activeTab === 'devtools'" class="flex-1 overflow-y-auto">
+      <VueDevToolsPanel
+        :components="workbench.componentInspector.getTree()"
+        :pinia-stores="workbench.piniaInspector.listStores()"
+        :routes="workbench.routerInspector.getRoutes()"
+        :timeline="workbench.eventTimeline.getEvents()"
+        :network-entries="workbench.networkInspector.getEntries()"
+        :api-mocks="workbench.apiMockRegistry.list()"
+        :storage="workbench.storageInspector.getSnapshot()"
+      />
+    </div>
+
+    <!-- Time Machine Snapshots Content (F028–F029) -->
+    <div v-else-if="activeTab === 'snapshots'" class="flex-1 overflow-y-auto p-3 space-y-2 text-[12px]">
+      <div v-if="snapshots.length === 0" class="text-[var(--text-muted)] py-6 text-center">
+        No checkpoints saved yet. Click "New Snapshot" to save the current workspace state.
+      </div>
+      <div
+        v-for="snap in snapshots"
+        :key="snap.id"
+        class="px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between gap-3"
+      >
+        <div>
+          <p class="font-semibold text-[var(--text-primary)]">{{ snap.label }}</p>
+          <p class="font-mono text-[10.5px] text-[var(--text-muted)]">
+            {{ snap.fileCount }} files · {{ new Date(snap.timestamp).toLocaleTimeString() }} · #{{ snap.hash.slice(0, 7) }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="h-7 px-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] inline-flex items-center gap-1 text-[11px]"
+          @click="workbench.restoreProjectSnapshot(snap.id)"
+        >
+          <RotateCcw class="w-3 h-3" />
+          <span>Restore</span>
+        </button>
       </div>
     </div>
 
@@ -239,7 +420,7 @@ const totalGzip = computed(() =>
     <div v-else class="flex-1 overflow-y-auto p-3 space-y-3">
       <div class="space-y-1.5">
         <div class="flex items-center justify-between font-mono text-[11px] text-[var(--text-muted)] tabular">
-          <span>Rollup Chunk Distribution</span>
+          <span>Rollup / Rolldown Chunk Distribution</span>
           <span class="text-[var(--text-primary)] font-semibold">{{ totalGzip }} kB gzip total</span>
         </div>
         <div class="h-3 rounded-full overflow-hidden flex bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
