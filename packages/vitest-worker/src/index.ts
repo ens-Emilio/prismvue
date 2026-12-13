@@ -1,38 +1,54 @@
 import type { WorkerMessage, TestResult } from '@prismvue/shared';
+import {
+  runTestsInBrowser,
+  TestHistoryStore,
+  SnapshotTestManager,
+  type ProjectFiles,
+  type TestRunnerConfig,
+} from './runner.js';
+import { lintProjectFiles, getDiagnosticCounts, groupDiagnostics } from './linter.js';
+import {
+  runProjectTypecheck,
+  detectCircularDependencies,
+  detectDeadCode,
+} from './staticAnalysis.js';
 
-interface TestFile {
-  path: string;
-  content: string;
-}
-
-interface ProjectFiles {
-  [path: string]: string;
-}
+export * from './runner.js';
+export * from './coverage.js';
+export * from './linter.js';
+export * from './consoleEngine.js';
+export * from './staticAnalysis.js';
 
 const pendingRequests = new Map<string, (result: TestResult) => void>();
-let requestId = 0;
+const defaultHistoryStore = new TestHistoryStore();
+const defaultSnapshotManager = new SnapshotTestManager();
 
-function sendMessage(message: WorkerMessage): void {
-  self.postMessage(message);
+function postWorkerMessage(message: WorkerMessage): void {
+  if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
+    self.postMessage(message);
+  }
 }
 
-async function handleRunTests(message: WorkerMessage): Promise<void> {
+async function handleRunTests(message: WorkerMessage): Promise<TestResult> {
   const { payload, requestId: reqId } = message;
-  const { testFiles, projectFiles, config } = payload as {
+  const { testFiles, projectFiles, config } = (payload ?? {}) as {
     testFiles: string[];
     projectFiles: ProjectFiles;
-    config: Record<string, unknown>;
+    config?: TestRunnerConfig;
   };
 
   try {
-    sendMessage({
+    postWorkerMessage({
       type: 'log',
       payload: { message: `Running ${testFiles.length} test files...`, level: 'info' },
       requestId: reqId,
     });
 
     const startTime = Date.now();
-    const results = await runTestsInBrowser(testFiles, projectFiles, config);
+    const results = await runTestsInBrowser(testFiles, projectFiles, {
+      snapshotManager: defaultSnapshotManager,
+      ...config,
+    });
     const duration = Date.now() - startTime;
 
     const finalResult: TestResult = {
@@ -40,169 +56,122 @@ async function handleRunTests(message: WorkerMessage): Promise<void> {
       duration,
     };
 
+    defaultHistoryStore.recordRun(finalResult);
+
     if (reqId) {
       pendingRequests.get(reqId)?.(finalResult);
       pendingRequests.delete(reqId);
     }
 
-    sendMessage({
-      type: 'log',
-      payload: { message: `Tests completed: ${results.passed} passed, ${results.failed} failed`, level: results.failed > 0 ? 'error' : 'success' },
+    postWorkerMessage({
+      type: 'response',
+      payload: finalResult,
       requestId: reqId,
     });
+
+    postWorkerMessage({
+      type: 'log',
+      payload: {
+        message: `Tests completed: ${results.passed} passed, ${results.failed} failed`,
+        level: results.failed > 0 ? 'error' : 'info',
+      },
+      requestId: reqId,
+    });
+
+    return finalResult;
   } catch (error) {
-    if (reqId) {
-      pendingRequests.get(reqId)?.({
-        passed: 0,
-        failed: 1,
-        skipped: 0,
-        total: 1,
-        duration: 0,
-        suites: [{
+    const fallbackResult: TestResult = {
+      passed: 0,
+      failed: 1,
+      skipped: 0,
+      total: 1,
+      duration: 0,
+      suites: [
+        {
           name: 'Test Runner',
-          tests: [{ name: 'Test execution failed', status: 'fail', duration: 0, error: String(error) }],
-        }],
-      });
+          tests: [
+            {
+              name: 'Test execution failed',
+              status: 'fail',
+              duration: 0,
+              error: String(error),
+            },
+          ],
+        },
+      ],
+    };
+
+    if (reqId) {
+      pendingRequests.get(reqId)?.(fallbackResult);
       pendingRequests.delete(reqId);
     }
-    sendMessage({
+
+    postWorkerMessage({
       type: 'error',
       payload: { error: String(error) },
       requestId: reqId,
     });
+
+    return fallbackResult;
   }
 }
 
-async function runTestsInBrowser(
-  testFiles: string[],
-  projectFiles: ProjectFiles,
-  config: Record<string, unknown>
-): Promise<TestResult> {
-  const doc = (globalThis as any).document;
-  const win = (globalThis as any).window;
-  if (!doc || !win) {
-    throw new Error('Browser DOM unavailable in worker context');
-  }
+function handleDiagnosticsRequest(message: WorkerMessage): void {
+  const { payload, requestId: reqId } = message;
+  const { projectFiles = {}, entryPoints = [] } = (payload ?? {}) as {
+    projectFiles?: ProjectFiles;
+    entryPoints?: string[];
+  };
 
-  const iframe = doc.createElement('iframe');
-  iframe.style.display = 'none';
-  doc.body.appendChild(iframe);
+  const lintDiagnostics = lintProjectFiles(projectFiles);
+  const typecheck = runProjectTypecheck(projectFiles);
+  const allDiagnostics = [...lintDiagnostics, ...typecheck.diagnostics];
+  const circular = detectCircularDependencies(projectFiles);
+  const deadCode = entryPoints.length > 0 ? detectDeadCode(projectFiles, entryPoints) : null;
 
-  const testCode = await prepareTestBundle(testFiles, projectFiles);
-
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      cleanup();
-      reject(new Error('Test timeout'));
-    }, 30000);
-
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data.type === 'vitest-results') {
-        clearTimeout(timeout);
-        cleanup();
-        resolve(event.data.result);
-      } else if (event.data.type === 'vitest-error') {
-        clearTimeout(timeout);
-        cleanup();
-        reject(new Error(event.data.error));
-      }
-    };
-
-    win.addEventListener('message', handleMessage);
-
-    function cleanup() {
-      win.removeEventListener('message', handleMessage);
-      doc.body.removeChild(iframe);
-    }
-
-    iframe.contentWindow?.postMessage({
-      type: 'run-tests',
-      code: testCode,
-      config,
-    }, '*');
+  postWorkerMessage({
+    type: 'diagnostics',
+    payload: {
+      diagnostics: allDiagnostics,
+      counts: getDiagnosticCounts(allDiagnostics),
+      groupedByFile: groupDiagnostics(allDiagnostics, 'file'),
+      circularDependencies: circular,
+      deadCode,
+    },
+    requestId: reqId,
   });
 }
 
-async function prepareTestBundle(
-  testFiles: string[],
-  projectFiles: ProjectFiles
-): Promise<string> {
-  const imports: string[] = [];
-  const testCode: string[] = [];
-
-  for (const testFile of testFiles) {
-    const content = projectFiles[testFile];
-    if (!content) continue;
-
-    imports.push(`import '${testFile}';`);
-  }
-
-  return `
-    import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-    ${imports.join('\n')}
-    
-    // Test results will be collected by vitest
-    if (typeof window !== 'undefined') {
-      window.__VITEST_RESULTS__ = [];
-    }
-  `;
-}
-
-function createTestRunnerHTML(testCode: string): string {
-  return `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8">
-      <title>Vitest Runner</title>
-      <script type="module">
-        import { defineConfig } from 'vitest/config';
-        import { startVitest } from 'vitest';
-        
-        const config = defineConfig({
-          test: {
-            browser: {
-              enabled: true,
-              provider: 'webdriverio',
-              headless: true,
-            },
-            globals: true,
-          },
-        });
-        
-        startVitest('run', [], config).then(({ exitCode }) => {
-          parent.postMessage({ type: 'vitest-results', exitCode }, '*');
-        }).catch((error) => {
-          parent.postMessage({ type: 'vitest-error', error: error.message }, '*');
-        });
-      </script>
-    </head>
-    <body></body>
-    </html>
-  `;
-}
-
-self.onmessage = (event: MessageEvent<WorkerMessage>) => {
-  const message = event.data;
-  
+function dispatchWorkerMessage(message: WorkerMessage): void {
   switch (message.type) {
     case 'test':
-      handleRunTests(message);
+      void handleRunTests(message);
+      break;
+    case 'diagnostics':
+      handleDiagnosticsRequest(message);
       break;
     case 'ready':
-      sendMessage({ type: 'ready', payload: { status: 'ready' } });
+      postWorkerMessage({ type: 'ready', payload: { status: 'ready' } });
       break;
     default:
-      console.warn('Unknown message type in vitest-worker:', message.type);
+      break;
   }
-};
+}
 
-sendMessage({ type: 'ready', payload: { status: 'ready' } });
+if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
+  self.onmessage = (event: MessageEvent<WorkerMessage>) => {
+    dispatchWorkerMessage(event.data);
+  };
+  postWorkerMessage({ type: 'ready', payload: { status: 'ready' } });
+}
 
 export function createVitestWorker() {
   return {
-    handleMessage: (message: any) => {
-      self.onmessage?.({ data: message } as MessageEvent);
+    handleMessage: (message: WorkerMessage) => {
+      dispatchWorkerMessage(message);
     },
+    runTests: handleRunTests,
+    getHistoryStore: () => defaultHistoryStore,
+    getSnapshotManager: () => defaultSnapshotManager,
   };
 }

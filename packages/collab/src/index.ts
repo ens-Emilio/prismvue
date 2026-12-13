@@ -313,3 +313,10 @@ export function createAwarenessCursorOverlay(
     cursors.clear();
   };
 }
+
+// Phase 7 — Collaboration & Real-Time Features (F151–F175)
+export * from './presence';
+export * from './vfsSync';
+export * from './permissions';
+export * from './reviewAndChat';
+export * from './connection';

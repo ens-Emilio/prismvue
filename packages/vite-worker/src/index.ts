@@ -1,6 +1,15 @@
 import { compileScript, compileTemplate, compileStyle, parse, SFCDescriptor } from '@vue/compiler-sfc';
 import * as rollup from '@rollup/browser';
 import type { WorkerMessage, BuildResult } from '@prismvue/shared';
+import { runProductionBuild } from './bundler.js';
+import { computeHmrUpdate, formatCompileErrorOverlay } from './hmrEngine.js';
+import { fetchModuleWithFallback } from './dependencies.js';
+
+export * from './bundler.js';
+export * from './preprocessors.js';
+export * from './dependencies.js';
+export * from './hmrEngine.js';
+export * from './configAndAssets.js';
 
 interface CompileResult {
   code: string;
@@ -24,7 +33,9 @@ function generateRequestId(): string {
 }
 
 function sendMessage(message: WorkerMessage): void {
-  self.postMessage(message);
+  if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
+    self.postMessage(message);
+  }
 }
 
 function handleCompile(message: WorkerMessage): void {
@@ -47,13 +58,14 @@ function handleCompile(message: WorkerMessage): void {
       requestId: reqId,
     });
   } catch (error) {
+    const overlay = formatCompileErrorOverlay(error, filePath, content);
     if (reqId) {
-      pendingRequests.get(reqId)?.({ error: String(error) });
+      pendingRequests.get(reqId)?.({ error: String(error), overlay });
       pendingRequests.delete(reqId);
     }
     sendMessage({
       type: 'error',
-      payload: { filePath, error: String(error) },
+      payload: { filePath, error: String(error), overlay },
       requestId: reqId,
     });
   }
@@ -147,14 +159,25 @@ function hashFilePath(path: string): string {
 
 async function handleHMR(message: WorkerMessage): Promise<void> {
   const { payload, requestId: reqId } = message;
-  const { filePath, content, projectFiles, changeType } = payload as {
+  const { filePath, content, prevContent, changeType } = payload as {
     filePath: string;
     content: string;
+    prevContent?: string;
     projectFiles: Record<string, string>;
-    changeType: 'style' | 'template' | 'script';
+    changeType?: 'style' | 'template' | 'script';
   };
 
   try {
+    if (typeof prevContent === 'string') {
+      const granular = computeHmrUpdate(filePath, prevContent, content);
+      sendMessage({
+        type: 'hmr',
+        payload: granular,
+        requestId: reqId,
+      });
+      return;
+    }
+
     const descriptor = parseSFC(content);
     let hmrPayload: HMRPayload = { type: 'script', path: filePath, code: '', timestamp: Date.now() };
 
@@ -224,11 +247,19 @@ async function handleBuild(message: WorkerMessage): Promise<void> {
   };
 
   try {
-    const result = await buildProject(entryFile, projectFiles, config);
+    const result = await runProductionBuild(projectFiles, {
+      entryFile,
+      sourcemap: Boolean(config?.sourcemap),
+    }).catch(() => buildProject(entryFile, projectFiles, config));
     if (reqId) {
       pendingRequests.get(reqId)?.(result);
       pendingRequests.delete(reqId);
     }
+    sendMessage({
+      type: 'response',
+      payload: result,
+      requestId: reqId,
+    });
     sendMessage({
       type: 'log',
       payload: { message: 'Build completed', level: 'info' },
@@ -400,33 +431,15 @@ async function handleInstall(message: WorkerMessage): Promise<void> {
 }
 
 async function fetchPackageFromCDN(name: string, version: string): Promise<{ code: string; manifest: any } | null> {
-  const cleanVersion = version.replace(/^[\^~]/, '');
-  const urls = [
-    `https://cdn.jsdelivr.net/npm/${name}@${cleanVersion}`,
-    `https://unpkg.com/${name}@${cleanVersion}`,
-    `https://esm.sh/${name}@${cleanVersion}`,
-  ];
-
-  for (const baseUrl of urls) {
-    try {
-      const response = await fetch(`${baseUrl}/package.json`);
-      if (!response.ok) continue;
-      
-      const manifest = await response.json();
-      const mainEntry = manifest.module || manifest.main || manifest.exports?.['.']?.import || manifest.exports?.['.']?.default || 'index.js';
-      
-      const codeResponse = await fetch(`${baseUrl}/${mainEntry}`);
-      if (!codeResponse.ok) continue;
-      
-      const code = await codeResponse.text();
-      
-      return { code: `// ${name}@${cleanVersion} from ${baseUrl}\n${code}`, manifest };
-    } catch (error) {
-      continue;
-    }
+  try {
+    const fetched = await fetchModuleWithFallback(name, version);
+    return {
+      code: `// ${name}@${version} from ${fetched.url}\n${fetched.code}`,
+      manifest: { name, version, provider: fetched.provider, url: fetched.url },
+    };
+  } catch {
+    return null;
   }
-  
-  return null;
 }
 
 async function handleTest(message: WorkerMessage): Promise<void> {
@@ -596,39 +609,43 @@ function createVitestRunnerHTML(testCode: string): string {
   `;
 }
 
-self.onmessage = (event: MessageEvent<WorkerMessage>) => {
-  const message = event.data;
-  
-  switch (message.type) {
-    case 'compile':
-      handleCompile(message);
-      break;
-    case 'hmr':
-      handleHMR(message);
-      break;
-    case 'build':
-      handleBuild(message);
-      break;
-    case 'install':
-      handleInstall(message);
-      break;
-    case 'test':
-      handleTest(message);
-      break;
-    case 'ready':
-      sendMessage({ type: 'ready', payload: { status: 'ready' } });
-      break;
-    default:
-      console.warn('Unknown message type:', message.type);
-  }
-};
+if (typeof self !== 'undefined') {
+  self.onmessage = (event: MessageEvent<WorkerMessage>) => {
+    const message = event.data;
 
-sendMessage({ type: 'ready', payload: { status: 'ready' } });
+    switch (message.type) {
+      case 'compile':
+        handleCompile(message);
+        break;
+      case 'hmr':
+        handleHMR(message);
+        break;
+      case 'build':
+        handleBuild(message);
+        break;
+      case 'install':
+        handleInstall(message);
+        break;
+      case 'test':
+        handleTest(message);
+        break;
+      case 'ready':
+        sendMessage({ type: 'ready', payload: { status: 'ready' } });
+        break;
+      default:
+        console.warn('Unknown message type:', message.type);
+    }
+  };
+
+  sendMessage({ type: 'ready', payload: { status: 'ready' } });
+}
 
 export function createViteWorker() {
   return {
     handleMessage: (message: any) => {
-      self.onmessage?.({ data: message } as MessageEvent);
+      if (typeof self !== 'undefined') {
+        self.onmessage?.({ data: message } as MessageEvent);
+      }
     },
   };
 }

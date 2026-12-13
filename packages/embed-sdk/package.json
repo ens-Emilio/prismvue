@@ -1,20 +1,51 @@
 {
   "name": "@prismvue/embed-sdk",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.1",
+  "description": "Official PrismVue Embed SDK — embed interactive Vue 3 playgrounds, tutorials, challenges, and VitePress live demos",
+  "license": "MIT",
   "type": "module",
-  "main": "./dist/index.js",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/cjs/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
-      "require": "./dist/index.js"
+      "require": "./dist/cjs/index.js"
+    },
+    "./urlParams": {
+      "types": "./dist/urlParams.d.ts",
+      "import": "./dist/urlParams.js",
+      "require": "./dist/cjs/urlParams.js"
+    },
+    "./tutorial": {
+      "types": "./dist/tutorial.d.ts",
+      "import": "./dist/tutorial.js",
+      "require": "./dist/cjs/tutorial.js"
+    },
+    "./security": {
+      "types": "./dist/security.d.ts",
+      "import": "./dist/security.js",
+      "require": "./dist/cjs/security.js"
+    },
+    "./mounting": {
+      "types": "./dist/mounting.d.ts",
+      "import": "./dist/mounting.js",
+      "require": "./dist/cjs/mounting.js"
+    },
+    "./integrations": {
+      "types": "./dist/integrations.d.ts",
+      "import": "./dist/integrations.js",
+      "require": "./dist/cjs/integrations.js"
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node -e \"require('fs').writeFileSync('dist/cjs/package.json', JSON.stringify({type:'commonjs'}))\"",
     "dev": "tsc --watch",
     "lint": "eslint . --ext .ts"
   },
