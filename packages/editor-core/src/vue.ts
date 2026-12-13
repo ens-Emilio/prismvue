@@ -1,7 +1,18 @@
 import { ref, shallowRef, onMounted, onUnmounted, watch, nextTick, type Ref, type ShallowRef } from 'vue';
 import { EditorView } from '@codemirror/view';
-import { EditorState, type Extension, type Transaction } from '@codemirror/state';
-import { type EditorConfig, createEditorExtensions, createEditorState, disposeEditor, setDiagnostics, type Diagnostic } from './index';
+import { EditorState, type Transaction } from '@codemirror/state';
+import {
+  type EditorConfig,
+  createEditorState,
+  disposeEditor,
+  setDiagnostics,
+  type Diagnostic,
+  formatCode,
+  type FormatOptions,
+  organizeImports as organizeCodeImports,
+  getBreadcrumbs as extractBreadcrumbs,
+  type BreadcrumbItem,
+} from './index';
 
 export interface UseEditorOptions {
   initialContent?: string;
@@ -20,6 +31,9 @@ export interface UseEditorReturn {
   setDiagnostics: (diagnostics: Diagnostic[]) => void;
   focus: () => void;
   updateConfig: (config: Partial<EditorConfig>) => void;
+  formatDocument: (options?: FormatOptions) => string;
+  organizeImports: () => string;
+  getBreadcrumbs: (offset?: number) => BreadcrumbItem[];
 }
 
 export function useEditor(options: UseEditorOptions = {}): UseEditorReturn & { containerRef: Ref<HTMLElement | null> } {
@@ -34,7 +48,7 @@ export function useEditor(options: UseEditorOptions = {}): UseEditorReturn & { c
   const editorView = shallowRef<EditorView | null>(null);
   const editorState = shallowRef<EditorState | null>(null);
   const content = ref(initialContent);
-  const currentConfig = ref<EditorConfig>(config);
+  const currentConfig = shallowRef<EditorConfig>(config);
 
   const containerRef = externalContainerRef ?? ref<HTMLElement | null>(null);
 
@@ -121,6 +135,31 @@ export function useEditor(options: UseEditorOptions = {}): UseEditorReturn & { c
     currentConfig.value = { ...currentConfig.value, ...newConfig };
   }
 
+  function formatDocument(formatOptions?: FormatOptions): string {
+    const current = getContent();
+    const filePath = currentConfig.value.filePath ?? 'App.vue';
+    const formatted = formatCode(current, filePath, formatOptions ?? currentConfig.value.formatOptions);
+    if (formatted !== current) {
+      setContent(formatted);
+    }
+    return formatted;
+  }
+
+  function organizeImports(): string {
+    const current = getContent();
+    const organized = organizeCodeImports(current);
+    if (organized !== current) {
+      setContent(organized);
+    }
+    return organized;
+  }
+
+  function getBreadcrumbs(offset?: number): BreadcrumbItem[] {
+    const filePath = currentConfig.value.filePath ?? 'App.vue';
+    const pos = offset ?? editorView.value?.state.selection.main.head ?? 0;
+    return extractBreadcrumbs(filePath, getContent(), pos);
+  }
+
   return {
     editorView,
     editorState,
@@ -130,6 +169,9 @@ export function useEditor(options: UseEditorOptions = {}): UseEditorReturn & { c
     setDiagnostics: setDiagnosticsFn,
     focus,
     updateConfig,
+    formatDocument,
+    organizeImports,
+    getBreadcrumbs,
     containerRef,
   };
 }

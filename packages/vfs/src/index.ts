@@ -1,28 +1,28 @@
 import Dexie, { type Table } from 'dexie';
 import type { Project, FileSystemEvent } from '@prismvue/shared';
+import {
+  getFileExtension,
+  type ProjectSnapshot,
+  type VirtualFile,
+} from './types';
+import { VFSEventBus } from './workspace';
 
-export type { Project, FileSystemEvent };
-
-export interface VirtualFile {
-  path: string;
-  content: string;
-  isDirectory: boolean;
-  size: number;
-  modifiedAt: number;
-  createdAt: number;
-}
-
-export interface ProjectSnapshot {
-  id: string;
-  project: Project;
-  files: Map<string, VirtualFile>;
-  version: number;
-  lastSyncedAt: number;
-}
+export type { Project, FileSystemEvent, VirtualFile, ProjectSnapshot };
+export {
+  pathToName,
+  pathToDir,
+  normalizePath,
+  joinPaths,
+  isParentPath,
+  getFileExtension,
+  createVirtualFile,
+  cloneFileMap,
+} from './types';
 
 export class VirtualFileSystem extends Dexie {
   projects!: Table<ProjectSnapshot, string>;
   events!: Table<FileSystemEvent, number>;
+  public readonly eventBus = new VFSEventBus();
 
   constructor(dbName: string = 'prismvue-vfs') {
     super(dbName);
@@ -33,11 +33,12 @@ export class VirtualFileSystem extends Dexie {
   }
 
   async saveProject(project: Project, files: Map<string, VirtualFile>): Promise<void> {
+    const existing = await this.projects.get(project.id);
     const snapshot: ProjectSnapshot = {
       id: project.id,
       project,
       files: new Map(files),
-      version: (await this.projects.get(project.id))?.version ?? 0 + 1,
+      version: (existing?.version ?? 0) + 1,
       lastSyncedAt: Date.now(),
     };
     await this.projects.put(snapshot);
@@ -65,10 +66,16 @@ export class VirtualFileSystem extends Dexie {
   async setFile(projectId: string, file: VirtualFile): Promise<void> {
     const snapshot = await this.projects.get(projectId);
     if (!snapshot) throw new Error(`Project ${projectId} not found`);
+    const existed = snapshot.files.has(file.path);
     snapshot.files.set(file.path, file);
     snapshot.version++;
     await this.projects.put(snapshot);
-    await this.addEvent({ type: 'update', path: file.path, content: file.content, timestamp: Date.now() });
+    await this.addEvent({
+      type: existed ? 'update' : 'create',
+      path: file.path,
+      content: file.content,
+      timestamp: Date.now(),
+    });
   }
 
   async deleteFile(projectId: string, path: string): Promise<void> {
@@ -103,11 +110,11 @@ export class VirtualFileSystem extends Dexie {
       createdAt: Date.now(),
     };
     await this.setFile(projectId, file);
-    await this.addEvent({ type: 'create', path, timestamp: Date.now() });
   }
 
   async addEvent(event: Omit<FileSystemEvent, 'id'>): Promise<void> {
     await this.events.add(event as FileSystemEvent);
+    this.eventBus.emit(event);
   }
 
   async getEvents(since: number): Promise<FileSystemEvent[]> {
@@ -133,36 +140,6 @@ export function createFileSystem() {
   return vfs;
 }
 
-export function pathToName(path: string): string {
-  return path.split('/').pop() || path;
-}
-
-export function pathToDir(path: string): string {
-  const parts = path.split('/');
-  parts.pop();
-  return parts.join('/') || '/';
-}
-
-export function normalizePath(path: string): string {
-  return path.replace(/\/+/g, '/').replace(/^\//, '').replace(/\/$/, '');
-}
-
-export function joinPaths(...paths: string[]): string {
-  return normalizePath(paths.join('/'));
-}
-
-export function isParentPath(parent: string, child: string): boolean {
-  const normalizedParent = normalizePath(parent);
-  const normalizedChild = normalizePath(child);
-  return normalizedChild.startsWith(normalizedParent + '/');
-}
-
-export function getFileExtension(path: string): string {
-  const name = pathToName(path);
-  const idx = name.lastIndexOf('.');
-  return idx > 0 ? name.slice(idx + 1) : '';
-}
-
 export function isVueFile(path: string): boolean {
   return getFileExtension(path) === 'vue';
 }
@@ -183,5 +160,18 @@ export function isStyleFile(path: string): boolean {
 }
 
 export function isTestFile(path: string): boolean {
-  return path.endsWith('.spec.ts') || path.endsWith('.spec.js') || path.endsWith('.test.ts') || path.endsWith('.test.js');
+  return (
+    path.endsWith('.spec.ts') ||
+    path.endsWith('.spec.js') ||
+    path.endsWith('.test.ts') ||
+    path.endsWith('.test.js')
+  );
 }
+
+// Phase 2 (F026–F050) exports
+export * from './sync';
+export * from './snapshots';
+export * from './transfer';
+export * from './binary';
+export * from './treeOps';
+export * from './workspace';
